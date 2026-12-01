@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { prepararImagem, type TipoImagem } from '@/lib/marca-storage';
 import type { Painel } from '../painel/_lib/use-painel';
-import type { Anotacao, Atividade, BaseLegal, Empresa, Etapa, Lead, LinhaImportacao, Membro, Meta, ModeloMensagem, Movimento, Papel, RegistroAcesso, Tarefa, TipoAtividade, EnvioRelatorio, MembroRoleta, RegraRoleta } from '../painel/_lib/tipos';
+import type { Anotacao, Atividade, BaseLegal, Empresa, Etapa, Lead, LinhaImportacao, Membro, Meta, ModeloMensagem, Movimento, Papel, RegistroAcesso, Tarefa, TipoAtividade, EnvioRelatorio, MembroRoleta, RegraRoleta, LeadIA, UsoIAMes } from '../painel/_lib/tipos';
 import { baixarJSON, emAberto, etapaFinal, nomeArquivo, proximaTarefa, rotuloBaseLegal } from '../painel/_lib/util';
 import { avisarComProximoPasso, emDias } from '../painel/_components/proximo-passo';
 import { useWhatsAppDemo } from './whatsapp-demo';
@@ -536,6 +536,38 @@ export function useDemoPainel() {
     toast.success(`Acesso de ${m.email} revogado`);
   }, [userId]);
 
+  // IA: na demonstração o resumo é montado com os dados do próprio lead, sem chamar a IA
+  const [usoIA, setUsoIA] = useState<UsoIAMes>({ usados: 47, limite: 300 });
+  const iaCache = useRef(new Map<string, LeadIA>());
+  const carregarIA = useCallback(async (leadId: string) => iaCache.current.get(leadId) ?? null, []);
+  const gerarIA = useCallback(async (leadId: string): Promise<LeadIA | null> => {
+    const lead = todosLeads.find((l) => l.id === leadId);
+    if (!lead) return null;
+    await new Promise((r) => setTimeout(r, 1400));
+    const etapa = etapas.find((e) => e.id === lead.etapa_id);
+    const primeiro = lead.nome.split(' ')[0];
+    const dias = Math.max(0, Math.floor((Date.now() - new Date(lead.ultima_atividade_em ?? lead.created_at).getTime()) / 864e5));
+    const fechado = lead.situacao && lead.situacao !== 'aberto';
+    const quente = !fechado && dias <= 2;
+    const r: LeadIA = {
+      lead_id: leadId,
+      resumo: fechado
+        ? `${lead.nome} já está ${lead.situacao === 'ganho' ? 'fechado como venda' : 'marcado como perdido'}${(lead.valor ?? 0) > 0 ? ` (R$ ${Number(lead.valor).toLocaleString('pt-BR')})` : ''}. Veio por ${lead.origem ?? 'origem não informada'}${lead.campanha ? `, campanha ${lead.campanha}` : ''}. Vale manter o relacionamento para indicações e recompra.`
+        : `${lead.nome} chegou por ${lead.origem ?? 'origem não informada'}${lead.campanha ? ` (campanha ${lead.campanha})` : ''} e está em "${etapa?.nome ?? 'sem etapa'}"${(lead.valor ?? 0) > 0 ? `, com negócio estimado em R$ ${Number(lead.valor).toLocaleString('pt-BR')}` : ''}. ${dias === 0 ? 'Teve atividade hoje.' : `A última atividade foi há ${dias} ${dias === 1 ? 'dia' : 'dias'}.`} Há poucas anotações: registrar o que o cliente pediu ajuda a fechar mais rápido.`,
+      proximo_passo: fechado
+        ? { acao: 'aguardar', em_dias: 30, descricao: 'Mandar uma mensagem de pós-venda pedindo indicação.', temperatura: 'morno' }
+        : { acao: quente ? 'proposta' : 'whatsapp', em_dias: quente ? 0 : 1, descricao: quente ? 'Enviar a proposta hoje, enquanto o cliente está respondendo.' : 'Retomar pelo WhatsApp perguntando se ficou alguma dúvida.', temperatura: quente ? 'quente' : dias > 7 ? 'frio' : 'morno' },
+      mensagem: lead.nao_contatar ? null : fechado
+        ? `Oi, ${primeiro}! Tudo certo por aí? Se conhecer alguém que também precise, vou adorar ajudar. 😊`
+        : `Oi, ${primeiro}! Passando para saber se ficou alguma dúvida sobre o que conversamos. Posso te mandar os detalhes por aqui?`,
+      alerta: !fechado && dias > 7 ? `Sem contato há ${dias} dias: o cliente pode esfriar.` : null,
+      gerado_em: new Date().toISOString(),
+    };
+    iaCache.current.set(leadId, r);
+    setUsoIA((u) => ({ ...u, usados: u.usados + 1 }));
+    return r;
+  }, [todosLeads, etapas]);
+
   // Roleta: Carlos e Beatriz participam; Google Ads só para a Beatriz
   const [roleta, setRoleta] = useState<{ membros: MembroRoleta[]; regras: RegraRoleta[] }>(() => ({
     membros: [
@@ -616,6 +648,9 @@ export function useDemoPainel() {
     carregando: false,
     whatsapp,
     anuncios,
+    usoIA,
+    carregarIA,
+    gerarIA,
     carregarRoleta,
     salvarRoleta,
     distribuirSemResponsavel,

@@ -121,3 +121,15 @@ export type Meta = { id: string; empresa_id?: string; usuario_id: string | null;
 
 /** Mudança de etapa (gravada pelo banco a cada troca). */
 export type Movimento = { lead_id: string; de_etapa_id: string | null; para_etapa_id: string | null; created_at: string };
+
+/** Resumo e sugestão da IA para um lead (o último gerado fica guardado). */
+export type AcaoIA = 'whatsapp' | 'ligacao' | 'email' | 'reuniao' | 'proposta' | 'aguardar';
+export type LeadIA = {
+  lead_id: string;
+  resumo: string;
+  proximo_passo: { acao: AcaoIA; em_dias: number; descricao: string; temperatura: 'quente' | 'morno' | 'frio' };
+  mensagem: string | null;
+  alerta: string | null;
+  gerado_em: string;
+};
+export type UsoIAMes = { usados: number; limite: number };

@@ -412,3 +412,76 @@ export function Saude({ dash }: { dash: Dashboard }) {
     </div>
   );
 }
+
+/* ---------------- Uso da IA (custo na conta da Dons) ---------------- */
+
+const CAMBIO = 5.5;
+const brl = (usd: number) => (usd * CAMBIO).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 });
+
+export function UsoIAAdmin({ dash }: { dash: Dashboard }) {
+  const linhas = useMemo(() => dash.empresas
+    .map((e) => ({ e, u: dash.usoIA.find((x) => x.empresa_id === e.id) ?? { empresa_id: e.id, usados: 0, custo_usd: 0, limite: 300 } }))
+    .sort((a, b) => b.u.custo_usd - a.u.custo_usd || a.e.nome.localeCompare(b.e.nome)), [dash.empresas, dash.usoIA]);
+  const total = linhas.reduce((s, l) => s + l.u.custo_usd, 0);
+  const usos = linhas.reduce((s, l) => s + l.u.usados, 0);
+  const [rascunho, setRascunho] = useState<Record<string, string>>({});
+
+  return (
+    <div className="space-y-6">
+      <PageHeader titulo="Uso da IA" subtitulo="Resumos e sugestões gerados pelos clientes neste mês (Claude Haiku 5.5). O custo cai na conta da Dons na Anthropic." />
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 [&>*]:min-w-0">
+        <StatCard rotulo="Resumos no mês" icone={Activity} valor={usos.toLocaleString('pt-BR')} legenda="todas as empresas" />
+        <StatCard rotulo="Custo no mês" icone={CircleCheck} valor={brl(total)} legenda={`US$ ${total.toFixed(2)} · câmbio de R$ ${CAMBIO.toFixed(2).replace('.', ',')}`} />
+        <StatCard rotulo="Custo médio" icone={Users} valor={usos ? brl(total / usos) : '—'} legenda="por resumo" />
+      </div>
+      <GlassCard className="p-2 sm:p-3">
+        <div className="relative overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left text-[13px]">
+            <thead>
+              <tr className="text-xs text-muted-foreground">
+                <th className="rounded-l-xl bg-pill-active/55 px-3 py-2.5 font-medium dark:bg-white/5">Cliente</th>
+                <th className="bg-pill-active/55 px-3 py-2.5 font-medium dark:bg-white/5">Uso do mês</th>
+                <th className="bg-pill-active/55 px-3 py-2.5 text-right font-medium dark:bg-white/5">Custo</th>
+                <th className="rounded-r-xl bg-pill-active/55 px-3 py-2.5 font-medium dark:bg-white/5">Limite por mês</th>
+              </tr>
+            </thead>
+            <tbody className="tabular">
+              {linhas.map(({ e, u }) => {
+                const pct = u.limite ? Math.min(100, (u.usados / u.limite) * 100) : 0;
+                const valor = rascunho[e.id] ?? String(u.limite);
+                const mudou = valor !== String(u.limite);
+                const n = Number(valor);
+                const valido = /^[0-9]{1,6}$/.test(valor) && n <= 100000;
+                return (
+                  <tr key={e.id} className="border-b border-border/60 last:border-0">
+                    <td className="max-w-[220px] px-3 py-3"><span className="block truncate font-medium">{e.nome}</span>{!e.ativo && <span className="text-xs text-muted-foreground">Suspenso</span>}</td>
+                    <td className="px-3 py-3">
+                      <span className="text-xs">{u.limite ? `${u.usados} de ${u.limite}` : 'IA desligada'}</span>
+                      {u.limite > 0 && (
+                        <span className="mt-1 block h-1.5 w-40 overflow-hidden rounded-full bg-chart-muted" role="progressbar" aria-label={`${e.nome}: ${u.usados} de ${u.limite} resumos`} aria-valuenow={u.usados} aria-valuemin={0} aria-valuemax={u.limite}>
+                          <span className={cn('block h-full rounded-full', pct >= 90 ? 'bg-destructive' : 'bg-brand')} style={{ width: `${pct}%` }} />
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-3 text-right">{brl(u.custo_usd)}<span className="block text-xs text-muted-foreground">US$ {u.custo_usd.toFixed(3)}</span></td>
+                    <td className="px-3 py-3">
+                      <form className="flex items-center gap-2" onSubmit={async (ev) => { ev.preventDefault(); if (valido && mudou && await dash.salvarLimiteIA(e.id, n)) setRascunho((r) => { const c = { ...r }; delete c[e.id]; return c; }); }}>
+                        <label className="sr-only" htmlFor={`ia-lim-${e.id}`}>Limite de resumos por mês de {e.nome}</label>
+                        <Input id={`ia-lim-${e.id}`} inputMode="numeric" value={valor} onChange={(ev) => setRascunho((r) => ({ ...r, [e.id]: ev.target.value.replace(/\D/g, '') }))} className="h-8 w-24 text-right" aria-invalid={!valido} />
+                        {mudou && <Button size="sm" type="submit" disabled={!valido}>Salvar</Button>}
+                      </form>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </GlassCard>
+      <p className="text-xs text-muted-foreground">
+        Cada resumo custa por volta de R$ 0,004 a R$ 0,02, conforme o tamanho do histórico do lead. Ao chegar no limite, o botão da IA pausa na empresa até o dia 1. Use 0 para desligar.
+        Resumos que falham ou que a IA recusa não contam no limite.
+      </p>
+    </div>
+  );
+}

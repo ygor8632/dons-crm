@@ -138,6 +138,19 @@ export const CAPITULOS: Capitulo[] = [
         imagem: { src: '/ajuda/ficha.jpg', alt: 'Ficha do lead com a aba Histórico aberta.' },
       },
       {
+        id: 'ia',
+        titulo: 'Resumo e próximo passo com IA',
+        resumo: 'A IA lê o histórico do lead e diz em que pé está a negociação, o que fazer agora e uma mensagem pronta.',
+        passos: [
+          'Abra a ficha do lead e toque na aba ✨ IA.',
+          'Toque em Resumir e sugerir. Em poucos segundos aparecem o resumo, a temperatura (quente, morno ou frio), um alerta quando há risco e o próximo passo.',
+          'Agendar como follow-up cria o retorno na data sugerida. Copiar ou Abrir no WhatsApp leva a mensagem pronta, com o primeiro nome do cliente.',
+          'O resumo fica guardado: abrir a ficha de novo não gasta. Depois de anotar mais coisas, toque em Atualizar.',
+        ],
+        dica: 'Quanto mais anotações e conversa no WhatsApp oficial, melhor o resumo. A IA não recebe telefone, e-mail nem CPF/CNPJ. Cada empresa tem um limite de resumos por mês, que renova no dia 1. Revise a mensagem antes de enviar: a IA pode errar.',
+        imagem: { src: '/ajuda/ia.jpg', alt: 'Aba IA da ficha com resumo, próximo passo e mensagem sugerida.' },
+      },
+      {
         id: 'whatsapp',
         titulo: 'WhatsApp com mensagens prontas',
         resumo: 'O botão de WhatsApp abre a conversa já com o texto, e o envio fica no histórico.',

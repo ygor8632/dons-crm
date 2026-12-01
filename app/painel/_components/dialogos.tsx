@@ -13,6 +13,7 @@ import type { Painel } from '../_lib/use-painel';
 import type { Anotacao, Atividade, BaseLegal, Lead, RegistroAcesso, Tarefa, TipoAtividade } from '../_lib/tipos';
 import { acharDuplicados, BASES_LEGAIS, formatarDataHora, grupoTarefa, ROTULO_ACESSO } from '../_lib/util';
 import { BotaoWhatsApp, pedirMotivoPerda, SeloSituacao, SinaisLead } from './acoes-lead';
+import { ResumoIA } from './ia-lead';
 
 type Aberto = { aberto: boolean; aoMudar: (v: boolean) => void };
 
@@ -137,7 +138,7 @@ export function ConvidarDialog({ crm, aberto, aoMudar }: { crm: Painel } & Abert
 
 /** Ficha do lead: contato, etapa, anotações e follow-ups. */
 export function FichaLeadDialog({ crm, lead, aoFechar, abrirConversa }: { crm: Painel; lead: Lead | null; aoFechar: () => void; /** Caixa de entrada do WhatsApp oficial (quando conectado). */ abrirConversa?: (lead: Lead) => void }) {
-  const [aba, setAba] = useState<'anotacoes' | 'tarefas' | 'historico' | 'privacidade'>('anotacoes');
+  const [aba, setAba] = useState<'ia' | 'anotacoes' | 'tarefas' | 'historico' | 'privacidade'>('anotacoes');
   const [anotacoes, setAnotacoes] = useState<Anotacao[]>([]);
   const [atividades, setAtividades] = useState<Atividade[]>([]);
   const [tarefas, setTarefas] = useState<Tarefa[]>([]);
@@ -258,12 +259,14 @@ export function FichaLeadDialog({ crm, lead, aoFechar, abrirConversa }: { crm: P
                 rotulo="Seções da ficha"
                 valor={aba}
                 aoMudar={setAba}
-                opcoes={[{ id: 'anotacoes', label: 'Anotações' }, { id: 'tarefas', label: 'Follow-ups' }, { id: 'historico', label: 'Histórico' }, { id: 'privacidade', label: 'Privacidade' }]}
+                opcoes={[...(atual.anonimizado_em ? [] : [{ id: 'ia' as const, label: '✨ IA' }]), { id: 'anotacoes', label: 'Anotações' }, { id: 'tarefas', label: 'Follow-ups' }, { id: 'historico', label: 'Histórico' }, { id: 'privacidade', label: 'Privacidade' }]}
               />
             </div>
 
             <div className="flex-1 space-y-4 overflow-y-auto p-6">
-              {aba === 'privacidade' ? (
+              {aba === 'ia' ? (
+                <ResumoIA key={atual.id} crm={crm} lead={atual} />
+              ) : aba === 'privacidade' ? (
                 <Privacidade crm={crm} lead={atual} aoAnonimizar={() => void recarregar()} />
               ) : aba === 'historico' ? (
                 <Historico crm={crm} lead={atual} atividades={atividades} anotacoes={anotacoes} tarefas={tarefas} />
