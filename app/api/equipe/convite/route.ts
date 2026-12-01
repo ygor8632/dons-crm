@@ -50,11 +50,21 @@ export async function POST(request: Request) {
     // 4. A empresa precisa existir e estar ativa
     const { data: empresa } = await supabaseAdmin
       .from('empresas')
-      .select('id, ativo')
+      .select('id, ativo, plano:planos(nome, limite_usuarios)')
       .eq('id', empresa_id)
       .single();
     if (!empresa || !empresa.ativo) {
       return NextResponse.json({ error: 'Empresa inexistente ou inativa.' }, { status: 400 });
+    }
+
+    // 4b. Limite de usuários do plano (conferido antes de mandar o e-mail; o banco confere de novo)
+    const plano = (Array.isArray(empresa.plano) ? empresa.plano[0] : empresa.plano) as { nome: string; limite_usuarios: number | null } | null;
+    if (plano?.limite_usuarios != null) {
+      const { data: jaExiste } = await supabaseAdmin.from('perfis').select('id').eq('email', email).eq('empresa_id', empresa_id).maybeSingle();
+      const { count } = await supabaseAdmin.from('perfis').select('id', { count: 'exact', head: true }).eq('empresa_id', empresa_id).neq('role', 'superadmin');
+      if (!jaExiste && (count ?? 0) >= plano.limite_usuarios) {
+        return NextResponse.json({ error: `O plano ${plano.nome} permite até ${plano.limite_usuarios} usuários. Fale com a Dons para mudar de plano.`, codigo: 'limite_usuarios' }, { status: 409 });
+      }
     }
 
     // 5. Envia o convite oficial via Supabase Auth
@@ -72,6 +82,7 @@ export async function POST(request: Request) {
       .upsert({ id: authData.user.id, email, empresa_id, role }, { onConflict: 'id' });
     if (perfilError) {
       console.error('Falha ao criar perfil do convidado:', perfilError.message);
+      if (perfilError.hint === 'limite_usuarios') return NextResponse.json({ error: perfilError.message, codigo: 'limite_usuarios' }, { status: 409 });
       return NextResponse.json({ error: 'Convite enviado, mas houve falha ao criar o perfil.' }, { status: 500 });
     }
 

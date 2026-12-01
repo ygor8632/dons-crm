@@ -20,7 +20,28 @@ export type EmpresaAdmin = {
   motivos_perda?: string[] | null;
   /** Itens marcados à mão: { treinamento: "2026-11-23T…", planilha: "dispensado", inicio: "…" } */
   implantacao?: Record<string, string> | null;
+  /** Cobrança: preço combinado (sobrepõe o do plano), dia do vencimento e subdomínio. */
+  preco_mensal?: number | null;
+  dia_vencimento?: number;
+  subdominio?: string | null;
+  ia_limite_mensal?: number;
 };
+
+/** Plano com preço (nulo = sob consulta), limite de usuários (nulo = sem limite) e IA padrão. */
+export type Plano = { id: string; nome: string; preco_mensal: number | null; limite_usuarios: number | null; ia_limite_mensal: number; descricao: string | null; ordem: number };
+export type StatusFatura = 'aberta' | 'paga' | 'cancelada';
+export type FormaPagamento = 'pix' | 'boleto' | 'cartao' | 'transferencia' | 'outro';
+export type Fatura = {
+  id: string; empresa_id: string; competencia: string; plano: string; valor: number; vencimento: string;
+  status: StatusFatura; pago_em: string | null; forma: FormaPagamento | null; observacao: string | null; criado_em: string;
+};
+
+/** Hoje no fuso de Brasília, AAAA-MM-DD. */
+export const hojeBR = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+/** Fatura em aberto com vencimento já passado. */
+export const faturaVencida = (f: Fatura) => f.status === 'aberta' && f.vencimento < hojeBR();
+/** Domínio base dos subdomínios dos clientes. */
+export const DOMINIO_CLIENTES = 'crm.donstech.com.br';
 
 /** O que o banco mede sozinho para o checklist (função checklist_implantacao). */
 export type ChecklistAuto = {
@@ -134,6 +155,8 @@ export function useDashboard() {
   const [totalLeads, setTotalLeads] = useState(0);
   const [saude, setSaude] = useState<SaudeEmpresa[]>([]);
   const [usoIA, setUsoIA] = useState<UsoIA[]>([]);
+  const [planos, setPlanos] = useState<Plano[]>([]);
+  const [faturas, setFaturas] = useState<Fatura[]>([]);
   const [checklist, setChecklist] = useState<ChecklistAuto[]>([]);
 
   const carregar = useCallback(async () => {
@@ -155,7 +178,13 @@ export function useDashboard() {
       supabase.rpc('saude_empresas'),
       supabase.rpc('checklist_implantacao'),
     ]);
-    const { data: ia } = await supabase.rpc('ia_uso_empresas');
+    const [{ data: ia }, { data: pls }, { data: fts }] = await Promise.all([
+      supabase.rpc('ia_uso_empresas'),
+      supabase.from('planos').select('*').order('ordem'),
+      supabase.from('faturas').select('*').order('competencia', { ascending: false }).limit(2000),
+    ]);
+    setPlanos(((pls as Plano[]) || []).map((p) => ({ ...p, preco_mensal: p.preco_mensal == null ? null : Number(p.preco_mensal) })));
+    setFaturas(((fts as Fatura[]) || []).map((f) => ({ ...f, valor: Number(f.valor) })));
     setUsoIA(((ia as UsoIA[]) || []).map((u) => ({ ...u, custo_usd: Number(u.custo_usd) || 0 })));
     if (erroChk) console.error('Checklist de implantação:', erroChk.message);
     setChecklist((chk as ChecklistAuto[]) || []);
@@ -276,7 +305,59 @@ export function useDashboard() {
     return true;
   }, [supabase]);
 
-  return { carregando, email, nome, empresas, perfis, totalLeads, saude, usoIA, salvarLimiteIA, checklist, sair, alternarStatus, criarEmpresa, aplicarTemplate, marcarItem, membros, salvarNome };
+  /* ---------------- Cobrança ---------------- */
+
+  const erroRPC = (msg: string, e: { message?: string } | null) => toast.error(e?.message && !/^(new row|duplicate|violates)/.test(e.message) ? e.message : msg);
+
+  const salvarPlano = useCallback(async (p: Pick<Plano, 'id' | 'preco_mensal' | 'limite_usuarios' | 'ia_limite_mensal'>) => {
+    const { error } = await supabase.from('planos').update({ preco_mensal: p.preco_mensal, limite_usuarios: p.limite_usuarios, ia_limite_mensal: p.ia_limite_mensal }).eq('id', p.id);
+    if (error) { erroRPC('Não foi possível salvar o plano.', error); return false; }
+    setPlanos((l) => l.map((x) => (x.id === p.id ? { ...x, ...p } : x)));
+    toast.success('Plano salvo. Vale para as próximas faturas.');
+    return true;
+  }, [supabase]);
+
+  /** Plano (com o limite de IA dele), preço combinado, vencimento, subdomínio e validade de uma empresa. */
+  const salvarCobranca = useCallback(async (emp: EmpresaAdmin, d: { plano: string; preco_mensal: number | null; dia_vencimento: number; subdominio: string | null; valido_ate: string | null }) => {
+    if (d.plano !== emp.plano) {
+      const { error } = await supabase.rpc('trocar_plano', { p_empresa: emp.id, p_plano: d.plano });
+      if (error) { erroRPC('Não foi possível trocar o plano.', error); return false; }
+    }
+    const { error } = await supabase.from('empresas').update({ preco_mensal: d.preco_mensal, dia_vencimento: d.dia_vencimento, subdominio: d.subdominio, valido_ate: d.valido_ate }).eq('id', emp.id);
+    if (error) {
+      erroRPC(error.message.includes('empresas_subdominio_unico') ? 'Este subdomínio já é de outra empresa.' : error.message.includes('subdominio_ok') ? 'Subdomínio inválido: use 3 a 40 letras minúsculas, números ou hífen (sem começar ou terminar com hífen).' : 'Não foi possível salvar a cobrança.', error);
+      await carregar();
+      return false;
+    }
+    await carregar();
+    toast.success(`Cobrança de ${emp.nome} atualizada.`);
+    return true;
+  }, [supabase, carregar]);
+
+  const gerarFaturas = useCallback(async () => {
+    const { data, error } = await supabase.rpc('gerar_faturas_mes', {});
+    if (error) { erroRPC('Não foi possível gerar as faturas.', error); return; }
+    await carregar();
+    const n = Number(data) || 0;
+    toast.success(n ? `${n} ${n === 1 ? 'fatura gerada' : 'faturas geradas'} para este mês.` : 'Todas as empresas com preço já têm a fatura deste mês.');
+  }, [supabase, carregar]);
+
+  const baixarFatura = useCallback(async (f: Fatura, forma: FormaPagamento, pagoEm: string, observacao: string) => {
+    const { error } = await supabase.rpc('baixar_fatura', { p_fatura: f.id, p_forma: forma, p_pago_em: pagoEm, p_observacao: observacao || null });
+    if (error) { erroRPC('Não foi possível dar baixa.', error); return false; }
+    await carregar();
+    toast.success('Pagamento registrado. A validade foi estendida.');
+    return true;
+  }, [supabase, carregar]);
+
+  const cancelarFatura = useCallback(async (f: Fatura) => {
+    const { error } = await supabase.rpc('cancelar_fatura', { p_fatura: f.id, p_observacao: null });
+    if (error) { erroRPC('Não foi possível cancelar.', error); return; }
+    await carregar();
+    toast.success('Fatura cancelada.');
+  }, [supabase, carregar]);
+
+  return { carregando, email, nome, empresas, perfis, totalLeads, saude, usoIA, salvarLimiteIA, planos, faturas, salvarPlano, salvarCobranca, gerarFaturas, baixarFatura, cancelarFatura, checklist, sair, alternarStatus, criarEmpresa, aplicarTemplate, marcarItem, membros, salvarNome };
 }
 
 export type Dashboard = ReturnType<typeof useDashboard>;

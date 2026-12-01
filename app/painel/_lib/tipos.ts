@@ -107,7 +107,17 @@ export type Empresa = {
   relatorio_emails_extras?: string[];
   /** Roleta: leads de integrações sem responsável vão para o próximo da vez. */
   distribuicao_ativa?: boolean;
+  /** Plano e cobrança (só o superadmin altera). */
+  plano?: string;
+  valido_ate?: string | null;
+  preco_mensal?: number | null;
+  dia_vencimento?: number;
+  subdominio?: string | null;
 };
+
+export type PlanoEmpresa = { id: string; nome: string; preco_mensal: number | null; limite_usuarios: number | null; ia_limite_mensal: number };
+export type FaturaEmpresa = { id: string; competencia: string; valor: number; vencimento: string; status: 'aberta' | 'paga' | 'cancelada'; pago_em: string | null; forma: string | null };
+export type Cobranca = { plano: PlanoEmpresa | null; faturas: FaturaEmpresa[] };
 
 /** Quem participa da roleta e quando recebeu o último lead. */
 export type MembroRoleta = { perfil_id: string; participa: boolean; ultimo_lead_em: string | null; recebidos: number };

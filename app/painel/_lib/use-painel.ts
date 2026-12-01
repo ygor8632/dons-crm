@@ -7,7 +7,7 @@ import { createClient } from '@/utils/supabase/client';
 import { apagarImagem, enviarImagem, resolverImagens, type TipoImagem } from '@/lib/marca-storage';
 import { desenharIconeApp, enviarIconeApp, removerIconeApp } from '@/lib/icone-app';
 import { analisarLogo, FUNDO_CLARO, FUNDO_ESCURO } from '@/lib/marca-logo';
-import type { Anotacao, Atividade, BaseLegal, Empresa, Etapa, Lead, LinhaImportacao, Membro, Meta, ModeloMensagem, Movimento, Papel, RegistroAcesso, Tarefa, TipoAtividade, EnvioRelatorio, MembroRoleta, RegraRoleta, LeadIA, UsoIAMes } from './tipos';
+import type { Anotacao, Atividade, BaseLegal, Empresa, Etapa, Lead, LinhaImportacao, Membro, Meta, ModeloMensagem, Movimento, Papel, RegistroAcesso, Tarefa, TipoAtividade, EnvioRelatorio, MembroRoleta, RegraRoleta, LeadIA, UsoIAMes, Cobranca } from './tipos';
 import { baixarJSON, emAberto, etapaFinal, nomeArquivo, proximaTarefa, rotuloBaseLegal } from './util';
 import { avisarComProximoPasso, emDias } from '../_components/proximo-passo';
 import { useWhatsAppSupabase } from './whatsapp';
@@ -442,6 +442,27 @@ export function usePainel() {
     return true;
   }, [empresa, supabase]);
 
+  /* ---------------- Plano e faturas ---------------- */
+
+  const [cobranca, setCobranca] = useState<Cobranca>({ plano: null, faturas: [] });
+  useEffect(() => {
+    if (!empresa?.plano) return;
+    let vivo = true;
+    void Promise.all([
+      supabase.from('planos').select('id, nome, preco_mensal, limite_usuarios, ia_limite_mensal').eq('id', empresa.plano).maybeSingle(),
+      papel === 'admin'
+        ? supabase.from('faturas').select('id, competencia, valor, vencimento, status, pago_em, forma').eq('empresa_id', empresa.id).neq('status', 'cancelada').order('competencia', { ascending: false }).limit(24)
+        : Promise.resolve({ data: [] }),
+    ]).then(([{ data: p }, { data: f }]) => {
+      if (!vivo) return;
+      setCobranca({
+        plano: p ? { ...p, preco_mensal: p.preco_mensal == null ? null : Number(p.preco_mensal) } as Cobranca['plano'] : null,
+        faturas: ((f as Cobranca['faturas']) ?? []).map((x) => ({ ...x, valor: Number(x.valor) })),
+      });
+    });
+    return () => { vivo = false; };
+  }, [supabase, empresa?.id, empresa?.plano, papel]);
+
   /* ---------------- IA que resume e sugere ---------------- */
 
   const [usoIA, setUsoIA] = useState<UsoIAMes | null>(null);
@@ -714,7 +735,7 @@ export function usePainel() {
   const iconeApp = empresa ? `/api/app/${empresa.id}/icone/192?v=${(empresa.cor_primaria ?? '').replace('#', '')}-${versaoIcone}` : null;
 
   return {
-    carregando, whatsapp, anuncios, usoIA, carregarIA, gerarIA, carregarRoleta, salvarRoleta, distribuirSemResponsavel, iconeApp, gerarIconeApp, appInstalavel: true as boolean, salvarMotivos, salvarFundoLogo, salvarEnvioRelatorio, carregarEnviosRelatorio, enviarPreviaRelatorio, userId, userEmail, papel, empresa, imagens, etapas, leads, equipe, tarefas, modelos, metas, movimentos, nomeUsuario,
+    carregando, whatsapp, anuncios, cobranca, usoIA, carregarIA, gerarIA, carregarRoleta, salvarRoleta, distribuirSemResponsavel, iconeApp, gerarIconeApp, appInstalavel: true as boolean, salvarMotivos, salvarFundoLogo, salvarEnvioRelatorio, carregarEnviosRelatorio, enviarPreviaRelatorio, userId, userEmail, papel, empresa, imagens, etapas, leads, equipe, tarefas, modelos, metas, movimentos, nomeUsuario,
     recarregar: carregar, sair,
     criarLead, moverLead, fecharLead, reabrirLead, salvarProbabilidadeLead, registrarWhatsApp, importarLeads, agendar,
     carregarFicha, adicionarAnotacao, apagarAnotacao, criarTarefa, alternarTarefa, apagarTarefa, reagendarTarefas,

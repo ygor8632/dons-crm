@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Activity, AlertTriangle, Building2, CalendarClock, CircleCheck, Database, Lock, Moon, Search, Sun, Unlock, Users } from 'lucide-react';
+import { Activity, AlertTriangle, Building2, CalendarClock, CircleCheck, Database, Lock, Moon, Search, Sun, Unlock, Users, Wallet } from 'lucide-react';
 import { CardTitle, EmptyState, GlassCard, PageHeader, StatCard, Toggle, iniciais } from '@/components/glass';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -16,7 +16,7 @@ import { PreviaTemplate } from './implantacao';
 import { TEMPLATES } from '@/lib/templates-segmento';
 import { PLANOS, avaliarSaude, diasParaVencer, rotuloPlano, type Dashboard, type EmpresaAdmin, type NivelSaude } from '../_lib/use-dashboard';
 
-type Base = { dash: Dashboard; suspender: (e: EmpresaAdmin) => void; novaEmpresa: () => void };
+type Base = { dash: Dashboard; suspender: (e: EmpresaAdmin) => void; novaEmpresa: () => void; cobranca?: (e: EmpresaAdmin) => void };
 
 const CORES_PLANO = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)'];
 
@@ -126,7 +126,7 @@ export function VisaoGeralAdmin({ dash, suspender, novaEmpresa, irPara }: Base &
 
 /* ---------------- Clientes ---------------- */
 
-export function Clientes({ dash, suspender, novaEmpresa, visao }: Base & { visao: string }) {
+export function Clientes({ dash, suspender, novaEmpresa, cobranca, visao }: Base & { visao: string }) {
   const [busca, setBusca] = useState('');
   const lista = dash.empresas
     .filter((e) => (visao === 'ativos' ? e.ativo : visao === 'suspensos' ? !e.ativo : true))
@@ -144,7 +144,7 @@ export function Clientes({ dash, suspender, novaEmpresa, visao }: Base & { visao
         <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Filtrar por nome" aria-label="Filtrar clientes" className="h-10 w-full rounded-full border border-glass-border bg-pill-active/55 pr-4 pl-10 text-[13px] placeholder:text-muted-foreground dark:bg-white/6" />
       </div>
       <GlassCard className="p-2 sm:p-3">
-        <TabelaClientes dash={dash} empresas={lista} suspender={suspender} novaEmpresa={novaEmpresa} />
+        <TabelaClientes dash={dash} empresas={lista} suspender={suspender} novaEmpresa={novaEmpresa} cobranca={cobranca} />
       </GlassCard>
     </div>
   );
@@ -159,7 +159,7 @@ function Validade({ valido_ate }: { valido_ate?: string | null }) {
   return <span className="tabular">{data}</span>;
 }
 
-function TabelaClientes({ dash, empresas, suspender, novaEmpresa, compacta }: Base & { empresas: EmpresaAdmin[]; compacta?: boolean }) {
+function TabelaClientes({ dash, empresas, suspender, novaEmpresa, cobranca, compacta }: Base & { empresas: EmpresaAdmin[]; compacta?: boolean }) {
   if (empresas.length === 0) {
     return <EmptyState icone={Building2} titulo="Nenhum cliente aqui" texto="Cadastre uma empresa para criar o ambiente e convidar o administrador." acao={<Button size="sm" onClick={novaEmpresa}>Nova empresa</Button>} />;
   }
@@ -200,9 +200,12 @@ function TabelaClientes({ dash, empresas, suspender, novaEmpresa, compacta }: Ba
                 </td>
                 <td className="px-3 py-3 text-right">
                   {!compacta && (
-                    <Button size="xs" variant={e.ativo ? 'destructive' : 'outline'} onClick={() => suspender(e)}>
-                      {e.ativo ? <><Lock /> Suspender</> : <><Unlock /> Reativar</>}
-                    </Button>
+                    <div className="flex items-center justify-end gap-2">
+                      {cobranca && <Button size="xs" variant="outline" onClick={() => cobranca(e)}><Wallet /> Cobrança</Button>}
+                      <Button size="xs" variant={e.ativo ? 'destructive' : 'outline'} onClick={() => suspender(e)}>
+                        {e.ativo ? <><Lock /> Suspender</> : <><Unlock /> Reativar</>}
+                      </Button>
+                    </div>
                   )}
                   {compacta && <span className="text-xs text-muted-foreground">{new Date(e.created_at).toLocaleDateString('pt-BR')}</span>}
                 </td>
@@ -217,17 +220,17 @@ function TabelaClientes({ dash, empresas, suspender, novaEmpresa, compacta }: Ba
 
 /* ---------------- Planos e validade ---------------- */
 
-export function Planos({ dash, suspender, novaEmpresa, visao }: Base & { visao: string }) {
+export function Planos({ dash, suspender, novaEmpresa, cobranca, visao }: Base & { visao: string }) {
   const ordenadas = [...dash.empresas].sort((a, b) => (diasParaVencer(a.valido_ate) ?? 1e9) - (diasParaVencer(b.valido_ate) ?? 1e9));
   const lista = visao === 'vencendo' ? ordenadas.filter((e) => { const d = diasParaVencer(e.valido_ate); return d !== null && d <= 30; }) : ordenadas;
   return (
     <div className="space-y-5">
-      <PageHeader titulo="Planos e validade" subtitulo="Ordenado pelo vencimento mais próximo. Renove antes de o acesso expirar." />
+      <PageHeader titulo="Validade" subtitulo="Ordenado pelo vencimento mais próximo. Registrar o pagamento da fatura já estende a validade; em Cobrança dá para ajustar à mão." />
       <GlassCard className="p-2 sm:p-3">
         {lista.length === 0 ? (
           <EmptyState icone={CalendarClock} titulo="Nada vencendo nos próximos 30 dias" texto="Quando um plano estiver perto do fim, ele aparece aqui e no sino." />
         ) : (
-          <TabelaClientes dash={dash} empresas={lista} suspender={suspender} novaEmpresa={novaEmpresa} />
+          <TabelaClientes dash={dash} empresas={lista} suspender={suspender} novaEmpresa={novaEmpresa} cobranca={cobranca} />
         )}
       </GlassCard>
     </div>

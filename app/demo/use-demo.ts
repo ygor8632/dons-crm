@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { prepararImagem, type TipoImagem } from '@/lib/marca-storage';
 import type { Painel } from '../painel/_lib/use-painel';
-import type { Anotacao, Atividade, BaseLegal, Empresa, Etapa, Lead, LinhaImportacao, Membro, Meta, ModeloMensagem, Movimento, Papel, RegistroAcesso, Tarefa, TipoAtividade, EnvioRelatorio, MembroRoleta, RegraRoleta, LeadIA, UsoIAMes } from '../painel/_lib/tipos';
+import type { Anotacao, Atividade, BaseLegal, Empresa, Etapa, Lead, LinhaImportacao, Membro, Meta, ModeloMensagem, Movimento, Papel, RegistroAcesso, Tarefa, TipoAtividade, EnvioRelatorio, MembroRoleta, RegraRoleta, LeadIA, UsoIAMes, Cobranca } from '../painel/_lib/tipos';
 import { baixarJSON, emAberto, etapaFinal, nomeArquivo, proximaTarefa, rotuloBaseLegal } from '../painel/_lib/util';
 import { avisarComProximoPasso, emDias } from '../painel/_components/proximo-passo';
 import { useWhatsAppDemo } from './whatsapp-demo';
@@ -195,10 +195,11 @@ const espera = () => new Promise((r) => setTimeout(r, 180)); // dá tempo de ver
 export function useDemoPainel() {
   const router = useRouter();
   const [papel, setPapel] = useState<Papel>('admin');
-  const [empresa, setEmpresa] = useState<Empresa>({
+  const [empresa, setEmpresa] = useState<Empresa>(() => ({
     id: EMPRESA_ID, nome: 'Studio Fit', ativo: true, webhook_token: 'demo-0000-0000-0000-000000000000',
+    plano: 'pro', dia_vencimento: 10, subdominio: 'studiofit', preco_mensal: null, valido_ate: new Date(Date.now() + 40 * 864e5).toISOString(),
     cor_primaria: '#da4c3c', logo_url: null, cor_fundo_logo: 'transparent', fundo_url: null,
-  });
+  }));
   const [imagens, setImagens] = useState<{ logo: string | null; fundo: string | null }>({ logo: null, fundo: null });
   const [etapas, setEtapas] = useState<Etapa[]>(ETAPAS);
   const [todosLeads, setLeads] = useState<Lead[]>(() => [...leadsIniciais(), ...leadsPerdidos()]);
@@ -536,6 +537,20 @@ export function useDemoPainel() {
     toast.success(`Acesso de ${m.email} revogado`);
   }, [userId]);
 
+  // Plano e faturas fictícios: Pro, duas pagas e a do mês em aberto
+  const cobranca = useMemo<Cobranca>(() => {
+    const mes = (m: number) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - m); return d.toLocaleDateString('en-CA'); };
+    const venc = (m: number) => `${mes(m).slice(0, 8)}10`;
+    return {
+      plano: { id: 'pro', nome: 'Pro', preco_mensal: 299, limite_usuarios: 10, ia_limite_mensal: 1000 },
+      faturas: [
+        { id: 'f0', competencia: mes(0), valor: 299, vencimento: venc(0), status: 'aberta', pago_em: null, forma: null },
+        { id: 'f1', competencia: mes(1), valor: 299, vencimento: venc(1), status: 'paga', pago_em: `${mes(1).slice(0, 8)}08`, forma: 'pix' },
+        { id: 'f2', competencia: mes(2), valor: 299, vencimento: venc(2), status: 'paga', pago_em: `${mes(2).slice(0, 8)}09`, forma: 'pix' },
+      ],
+    };
+  }, []);
+
   // IA: na demonstração o resumo é montado com os dados do próprio lead, sem chamar a IA
   const [usoIA, setUsoIA] = useState<UsoIAMes>({ usados: 47, limite: 300 });
   const iaCache = useRef(new Map<string, LeadIA>());
@@ -648,6 +663,7 @@ export function useDemoPainel() {
     carregando: false,
     whatsapp,
     anuncios,
+    cobranca,
     usoIA,
     carregarIA,
     gerarIA,
