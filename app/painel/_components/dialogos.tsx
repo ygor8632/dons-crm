@@ -109,6 +109,8 @@ export function NovoLeadDialog({ crm, aberto, aoMudar, abrirLead }: { crm: Paine
 }
 
 export function ConvidarDialog({ crm, aberto, aoMudar }: { crm: Painel } & Aberto) {
+  const limite = crm.cobranca.plano?.limite_usuarios ?? null;
+  const cheio = limite != null && crm.equipe.length >= limite;
   const [email, setEmail] = useState('');
   const [enviando, setEnviando] = useState(false);
   const enviar = async (e: React.FormEvent) => {
@@ -124,11 +126,16 @@ export function ConvidarDialog({ crm, aberto, aoMudar }: { crm: Painel } & Abert
           <DialogTitle>Convidar vendedor</DialogTitle>
           <DialogDescription>A pessoa recebe um e-mail para criar a senha e entra como vendedor.</DialogDescription>
         </DialogHeader>
+        {limite != null && (
+          <p className={cn('rounded-xl px-3 py-2 text-xs', cheio ? 'bg-amber-500/12 text-amber-900 dark:text-amber-200' : 'bg-pill-active/55 text-muted-foreground dark:bg-white/6')}>
+            {cheio ? `O plano ${crm.cobranca.plano?.nome} permite até ${limite} usuários e todos estão em uso. Fale com a Dons para mudar de plano.` : `${crm.equipe.length} de ${limite} usuários do plano ${crm.cobranca.plano?.nome} em uso.`}
+          </p>
+        )}
         <form onSubmit={enviar} className="space-y-4">
           <div className="space-y-2"><Label htmlFor="cv-email">E-mail</Label><Input id="cv-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => aoMudar(false)}>Cancelar</Button>
-            <Button type="submit" disabled={enviando}>{enviando ? 'Enviando…' : 'Enviar convite'}</Button>
+            <Button type="submit" disabled={enviando || cheio}>{enviando ? 'Enviando…' : 'Enviar convite'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

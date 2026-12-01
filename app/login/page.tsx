@@ -25,10 +25,16 @@ export default function LoginPage() {
     const noApp = window.matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
     let lembrada: string | null = null;
     try { lembrada = noApp ? localStorage.getItem('dons-empresa-app') : null; } catch { /* sem armazenamento */ }
+    // Endereço próprio da empresa: studiofit.crm.donstech.com.br
+    const host = window.location.hostname.toLowerCase();
+    const sub = host.endsWith('.crm.donstech.com.br') ? host.slice(0, -'.crm.donstech.com.br'.length) : null;
     const id = doLink || lembrada;
-    if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return;
     let vivo = true;
-    fetch(`/api/app/${id}/marca`).then((r) => r.json()).then((m) => { if (vivo && m?.id) setMarca(m); }).catch(() => {});
+    if (sub && !doLink) {
+      fetch(`/api/subdominio/${encodeURIComponent(sub)}`).then((r) => r.json()).then((m) => { if (vivo && m?.id) setMarca(m); }).catch(() => {});
+    } else if (id && /^[0-9a-f-]{36}$/i.test(id)) {
+      fetch(`/api/app/${id}/marca`).then((r) => r.json()).then((m) => { if (vivo && m?.id) setMarca(m); }).catch(() => {});
+    }
     return () => { vivo = false; };
   }, []);
 

@@ -21,6 +21,7 @@ import { ConviteApp, MarcaDoApp } from '@/components/app/instalar';
 import { Relatorios } from './relatorios';
 import { Distribuicao } from './distribuicao';
 import { Conversas, NovaConversaDialog } from './conversas';
+import { faturaVencida } from './plano';
 
 /** O painel do cliente inteiro, para qualquer fonte de dados (Supabase ou a demonstração). */
 export function PainelApp({ crm, aviso }: { crm: Painel; aviso?: React.ReactNode }) {
@@ -35,7 +36,7 @@ export function PainelApp({ crm, aviso }: { crm: Painel; aviso?: React.ReactNode
     ...(admin ? [{ id: 'integracoes', label: 'Integrações', icone: Plug, visoes: [{ id: 'whatsapp', label: 'WhatsApp' }, { id: 'anuncios', label: 'Anúncios' }, { id: 'webhook', label: 'Webhook' }, { id: 'importar', label: 'Importar planilha' }] }] : []),
     {
       id: 'config', label: 'Configurações', icone: Settings,
-      visoes: admin ? [{ id: 'marca', label: 'Marca' }, { id: 'funil', label: 'Funil' }, { id: 'mensagens', label: 'Mensagens' }, { id: 'privacidade', label: 'Privacidade' }, { id: 'perfil', label: 'Perfil' }] : [{ id: 'perfil', label: 'Perfil' }],
+      visoes: admin ? [{ id: 'marca', label: 'Marca' }, { id: 'funil', label: 'Funil' }, { id: 'mensagens', label: 'Mensagens' }, { id: 'privacidade', label: 'Privacidade' }, { id: 'plano', label: 'Plano' }, { id: 'perfil', label: 'Perfil' }] : [{ id: 'perfil', label: 'Perfil' }],
     },
   ], [admin, crm.whatsapp.conta, crm.whatsapp.naoLidas]);
 
@@ -110,7 +111,7 @@ export function PainelApp({ crm, aviso }: { crm: Painel; aviso?: React.ReactNode
       aoSair={crm.sair}
       aoAbrirPerfil={() => nav.navegar('config', 'perfil')}
       ajudaHref={`/ajuda#${AJUDA_POR_SECAO[nav.secao] ?? 'comecar'}`}
-      aviso={aviso ?? (crm.appInstalavel && crm.empresa ? <ConviteApp nome={crm.empresa.nome || 'CRM'} icone={crm.iconeApp} /> : undefined)}
+      aviso={aviso ?? (admin && crm.cobranca.faturas.some(faturaVencida) ? <AvisoFatura aoVer={() => nav.navegar('config', 'plano')} /> : crm.appInstalavel && crm.empresa ? <ConviteApp nome={crm.empresa.nome || 'CRM'} icone={crm.iconeApp} /> : undefined)}
     >
       {nav.secao === 'visao' && <VisaoGeral crm={crm} visao={nav.visao} abrirLead={abrirLead} irPara={nav.navegar} novoLead={() => setNovoLead(true)} />}
       {nav.secao === 'leads' && <Leads crm={crm} visao={nav.visao} abrirLead={abrirLead} novoLead={() => setNovoLead(true)} irPara={nav.navegar} />}
@@ -130,5 +131,15 @@ export function PainelApp({ crm, aviso }: { crm: Painel; aviso?: React.ReactNode
       <FichaLeadDialog crm={crm} lead={leadAberto} aoFechar={() => setLeadAberto(null)} abrirConversa={abrirConversaDoLead} />
       <NovaConversaDialog crm={crm} aberto={!!conversaComLead} aoMudar={(v) => { if (!v) setConversaComLead(null); }} leadInicial={conversaComLead} aoCriar={(id) => { setConversaComLead(null); irParaConversa(id); }} />
     </AppShell>
+  );
+}
+
+/** Faixa no topo para o administrador quando há fatura vencida. */
+function AvisoFatura({ aoVer }: { aoVer: () => void }) {
+  return (
+    <div role="alert" className="glass-card flex flex-col gap-2 rounded-2xl px-4 py-3 text-[13px] sm:flex-row sm:items-center sm:justify-between">
+      <p><b className="font-semibold">Há uma fatura do CRM vencida.</b> <span className="text-muted-foreground">Se já pagou, envie o comprovante para a Dons.</span></p>
+      <button type="button" onClick={aoVer} className="shrink-0 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/85">Ver faturas</button>
+    </div>
   );
 }

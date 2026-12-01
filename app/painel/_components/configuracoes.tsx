@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import type { Painel } from '../_lib/use-painel';
 import { WhatsAppConexao } from './whatsapp-conexao';
 import { AnunciosMeta } from './anuncios-meta';
+import { PlanoEmpresa } from './plano';
 import type { Lead, RegistroAcesso } from '../_lib/tipos';
 import { acharDuplicados, CAMPOS_IMPORTACAO, lerPlanilha, montarLinhas, preencherModelo, ROTULO_ACESSO, formatarDataHora, type CampoImportacao } from '../_lib/util';
 
@@ -29,6 +30,7 @@ export function Configuracoes({ crm, visao }: { crm: Painel; visao: string }) {
   if (visao === 'funil' && crm.papel === 'admin') return <Funil crm={crm} />;
   if (visao === 'mensagens' && crm.papel === 'admin') return <Mensagens crm={crm} />;
   if (visao === 'privacidade' && crm.papel === 'admin') return <Privacidade crm={crm} />;
+  if (visao === 'plano' && crm.papel === 'admin') return <PlanoEmpresa crm={crm} />;
   return <Perfil crm={crm} />;
 }
 
