@@ -68,7 +68,7 @@ The first time a site is used, if the user's Chrome is connected to the OpenCLI 
 
 ## Channels
 
-The channel table is filled in by `agent-reach setup`. In this project the `agent-reach` CLI is NOT installed: run `agent-reach channels` only after the user installs it. Until then, use the built-in web search and fetch tools.
+The channel table is filled in by `agent-reach setup`. The user approved the `agent-reach` CLI for this project. Cloud sessions start in a fresh container, so check `agent-reach version` first (PATH needs `$HOME/.local/bin`); if it is missing, install it from GitHub only (never PyPI): `uv tool install https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip` and then `agent-reach setup`. In the cloud container, GitHub is restricted to this repository and some platforms block or rate-limit datacenter traffic: prefer the built-in web search and fetch tools, and use Reach to fill gaps.
 
 `default` channels are installed by default and can be removed; updates never add a removed one back. The `login` column is the authentication entry point, not a prerequisite for public content.
 
