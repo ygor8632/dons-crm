@@ -82,6 +82,9 @@ export function diasParaVencer(valido_ate?: string | null) {
   return Math.ceil((new Date(valido_ate).getTime() - Date.now()) / 864e5);
 }
 
+/** Uso da IA no mês por empresa (função ia_uso_empresas). */
+export type UsoIA = { empresa_id: string; usados: number; custo_usd: number; limite: number };
+
 /** Números de adoção de uma empresa (função saude_empresas do banco). */
 export type SaudeEmpresa = {
   empresa_id: string;
@@ -130,6 +133,7 @@ export function useDashboard() {
   const [perfis, setPerfis] = useState<{ id: string; empresa_id: string | null }[]>([]);
   const [totalLeads, setTotalLeads] = useState(0);
   const [saude, setSaude] = useState<SaudeEmpresa[]>([]);
+  const [usoIA, setUsoIA] = useState<UsoIA[]>([]);
   const [checklist, setChecklist] = useState<ChecklistAuto[]>([]);
 
   const carregar = useCallback(async () => {
@@ -151,6 +155,8 @@ export function useDashboard() {
       supabase.rpc('saude_empresas'),
       supabase.rpc('checklist_implantacao'),
     ]);
+    const { data: ia } = await supabase.rpc('ia_uso_empresas');
+    setUsoIA(((ia as UsoIA[]) || []).map((u) => ({ ...u, custo_usd: Number(u.custo_usd) || 0 })));
     if (erroChk) console.error('Checklist de implantação:', erroChk.message);
     setChecklist((chk as ChecklistAuto[]) || []);
     if (erroSaude) console.error('Saúde dos clientes:', erroSaude.message);
@@ -261,7 +267,16 @@ export function useDashboard() {
 
   const membros = useCallback((empresaId: string) => perfis.filter((p) => p.empresa_id === empresaId).length, [perfis]);
 
-  return { carregando, email, nome, empresas, perfis, totalLeads, saude, checklist, sair, alternarStatus, criarEmpresa, aplicarTemplate, marcarItem, membros, salvarNome };
+  /** Resumos de IA por mês que a empresa pode gerar (0 desliga). Custo na conta da Dons. */
+  const salvarLimiteIA = useCallback(async (empresaId: string, limite: number) => {
+    const { error } = await supabase.from('empresas').update({ ia_limite_mensal: limite }).eq('id', empresaId);
+    if (error) { toast.error('Não foi possível salvar o limite.'); return false; }
+    setUsoIA((l) => l.map((u) => (u.empresa_id === empresaId ? { ...u, limite } : u)));
+    toast.success(limite ? `Limite salvo: ${limite} resumos por mês.` : 'IA desligada para esta empresa.');
+    return true;
+  }, [supabase]);
+
+  return { carregando, email, nome, empresas, perfis, totalLeads, saude, usoIA, salvarLimiteIA, checklist, sair, alternarStatus, criarEmpresa, aplicarTemplate, marcarItem, membros, salvarNome };
 }
 
 export type Dashboard = ReturnType<typeof useDashboard>;

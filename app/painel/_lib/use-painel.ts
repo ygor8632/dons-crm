@@ -7,7 +7,7 @@ import { createClient } from '@/utils/supabase/client';
 import { apagarImagem, enviarImagem, resolverImagens, type TipoImagem } from '@/lib/marca-storage';
 import { desenharIconeApp, enviarIconeApp, removerIconeApp } from '@/lib/icone-app';
 import { analisarLogo, FUNDO_CLARO, FUNDO_ESCURO } from '@/lib/marca-logo';
-import type { Anotacao, Atividade, BaseLegal, Empresa, Etapa, Lead, LinhaImportacao, Membro, Meta, ModeloMensagem, Movimento, Papel, RegistroAcesso, Tarefa, TipoAtividade, EnvioRelatorio, MembroRoleta, RegraRoleta } from './tipos';
+import type { Anotacao, Atividade, BaseLegal, Empresa, Etapa, Lead, LinhaImportacao, Membro, Meta, ModeloMensagem, Movimento, Papel, RegistroAcesso, Tarefa, TipoAtividade, EnvioRelatorio, MembroRoleta, RegraRoleta, LeadIA, UsoIAMes } from './tipos';
 import { baixarJSON, emAberto, etapaFinal, nomeArquivo, proximaTarefa, rotuloBaseLegal } from './util';
 import { avisarComProximoPasso, emDias } from '../_components/proximo-passo';
 import { useWhatsAppSupabase } from './whatsapp';
@@ -442,6 +442,36 @@ export function usePainel() {
     return true;
   }, [empresa, supabase]);
 
+  /* ---------------- IA que resume e sugere ---------------- */
+
+  const [usoIA, setUsoIA] = useState<UsoIAMes | null>(null);
+  const carregarUsoIA = useCallback(async () => {
+    const { data } = await supabase.rpc('ia_uso_mes');
+    const linha = (data as UsoIAMes[] | null)?.[0];
+    if (linha) setUsoIA({ usados: Number(linha.usados) || 0, limite: Number(linha.limite) || 0 });
+  }, [supabase]);
+
+  const carregarIA = useCallback(async (leadId: string): Promise<LeadIA | null> => {
+    const { data } = await supabase.from('lead_ia').select('lead_id, resumo, proximo_passo, mensagem, alerta, gerado_em').eq('lead_id', leadId).maybeSingle();
+    if (!usoIA) void carregarUsoIA();
+    return (data as LeadIA) ?? null;
+  }, [supabase, usoIA, carregarUsoIA]);
+
+  const gerarIA = useCallback(async (leadId: string): Promise<LeadIA | null> => {
+    const { data, error } = await supabase.functions.invoke('ia-lead', { body: { lead_id: leadId } });
+    if (error) {
+      let msg = 'A IA não respondeu. Tente de novo.';
+      const ctx = (error as { context?: Response }).context;
+      if (ctx && typeof ctx.json === 'function') { try { const j = await ctx.json(); if (j?.erro) msg = String(j.erro); } catch { /* sem corpo */ } }
+      toast.error(msg);
+      void carregarUsoIA();
+      return null;
+    }
+    const r = data as { resultado: LeadIA; usados: number; limite: number };
+    setUsoIA({ usados: r.usados, limite: r.limite });
+    return r.resultado;
+  }, [supabase, carregarUsoIA]);
+
   /* ---------------- Distribuição (roleta) ---------------- */
 
   const carregarRoleta = useCallback(async () => {
@@ -684,7 +714,7 @@ export function usePainel() {
   const iconeApp = empresa ? `/api/app/${empresa.id}/icone/192?v=${(empresa.cor_primaria ?? '').replace('#', '')}-${versaoIcone}` : null;
 
   return {
-    carregando, whatsapp, anuncios, carregarRoleta, salvarRoleta, distribuirSemResponsavel, iconeApp, gerarIconeApp, appInstalavel: true as boolean, salvarMotivos, salvarFundoLogo, salvarEnvioRelatorio, carregarEnviosRelatorio, enviarPreviaRelatorio, userId, userEmail, papel, empresa, imagens, etapas, leads, equipe, tarefas, modelos, metas, movimentos, nomeUsuario,
+    carregando, whatsapp, anuncios, usoIA, carregarIA, gerarIA, carregarRoleta, salvarRoleta, distribuirSemResponsavel, iconeApp, gerarIconeApp, appInstalavel: true as boolean, salvarMotivos, salvarFundoLogo, salvarEnvioRelatorio, carregarEnviosRelatorio, enviarPreviaRelatorio, userId, userEmail, papel, empresa, imagens, etapas, leads, equipe, tarefas, modelos, metas, movimentos, nomeUsuario,
     recarregar: carregar, sair,
     criarLead, moverLead, fecharLead, reabrirLead, salvarProbabilidadeLead, registrarWhatsApp, importarLeads, agendar,
     carregarFicha, adicionarAnotacao, apagarAnotacao, criarTarefa, alternarTarefa, apagarTarefa, reagendarTarefas,
